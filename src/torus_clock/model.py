@@ -1,62 +1,83 @@
-import torch
-from chronos.chronos_bolt import ChronosBoltModelForForecasting, ChronosBoltOutput
+"""Chronos-Bolt: loading, residual-stream capture and in-place edits.
+
+Layer names, used everywhere in the project:
+    "layer 0"      patch embeddings, [B, N, 512] (no [REG] token yet)
+    "layer i"      output of encoder block i (1..6), [B, N + 1, 512], [REG] last
+    "encoder out"  after the encoder's final norm: what the decoder reads
+"""
 from pathlib import Path
 from typing import Callable
 
+import numpy as np
+import torch
+from chronos.chronos_bolt import ChronosBoltModelForForecasting, ChronosBoltOutput
+
 MODELS_DIR = Path(__file__).resolve().parents[2] / "models"
+Model = ChronosBoltModelForForecasting
 
 
-def load_model(model_name: str="chronos-bolt-small") -> ChronosBoltModelForForecasting:
-    """Load a Chronos-Bolt model from models/ in eval mode."""
-    return ChronosBoltModelForForecasting.from_pretrained(f"../models/{model_name}").eval()
+def load_model(name: str = "chronos-bolt-small") -> Model:
+    """Pretrained model from models/<name>, in eval mode."""
+    return Model.from_pretrained(MODELS_DIR / name).eval()
 
 
-def capture(model: ChronosBoltModelForForecasting, context: torch.Tensor) -> tuple[dict[str, torch.Tensor], ChronosBoltOutput]:
-    """
-    Run one forward pass and return the residual stream at every encoder layer.
+def untrained_like(model: Model, seed: int = 0) -> Model:
+    """Same architecture, fresh random weights: the 'what does the architecture give for free' baseline."""
+    torch.manual_seed(seed)
+    return Model(model.config).eval()
 
-    Layer 0 is the patch embedding, [B, N, 512]. Layer i is the output of
-    encoder block i, [B, N+1, 512], with the [REG] token last.
-    """
+
+def _block(model: Model, layer: str) -> torch.nn.Module:
+    return model.input_patch_embedding if layer == "layer 0" else model.encoder.block[int(layer.split()[-1]) - 1]
+
+
+def capture(model: Model, context) -> tuple[dict[str, torch.Tensor], ChronosBoltOutput]:
+    """One forward pass. Returns the residual stream at every layer (see module docstring) and the output."""
     captured: dict[str, torch.Tensor] = {}
 
-    def make_hook(name):
+    def save(name):
         def hook(module, inputs, output):
-            h = output[0] if isinstance(output, tuple) else output
-            captured[name] = h.detach()
+            captured[name] = (output[0] if isinstance(output, tuple) else output).detach()
         return hook
 
-    handles = [model.input_patch_embedding.register_forward_hook(make_hook("layer 0"))]
-    for i, block in enumerate(model.encoder.block):
-        handles.append(block.register_forward_hook(make_hook(f"layer {i+1}")))
-    handles.append(model.encoder.final_layer_norm.register_forward_hook(make_hook("encoder out")))
+    names = [f"layer {i}" for i in range(len(model.encoder.block) + 1)]
+    handles = [_block(model, n).register_forward_hook(save(n)) for n in names]
+    handles.append(model.encoder.final_layer_norm.register_forward_hook(save("encoder out")))
     try:
         with torch.no_grad():
-            out = model(context)
+            out = model(torch.as_tensor(context))
     finally:
         for h in handles:
             h.remove()
     return captured, out
 
-def run_with_edit(model: ChronosBoltModelForForecasting, context: torch.Tensor, layer: str, edit: Callable[[torch.Tensor], torch.Tensor]) -> ChronosBoltOutput:
-    """
-    Run the model, replacing the patch tokens at `layer` with edit(tokens).
 
-    `layer` uses the same names as `capture`: "layer 0" ... "layer 6".
-    The [REG] token, if present, is left unchanged.
-    """
+def run_with_edit(model: Model, context, layer: str, edit: Callable[[torch.Tensor], torch.Tensor]) -> ChronosBoltOutput:
+    """Forward pass with the patch tokens at `layer` replaced by edit(tokens). [REG] is left unchanged."""
+    context = torch.as_tensor(context)
     n_patch = context.shape[1] // model.chronos_config.input_patch_size
-    module = (model.input_patch_embedding if layer == "layer 0" else model.encoder.block[int(layer.split()[-1]) - 1])
-    
+
     def hook(module, inputs, output):
-        h = output[0] if isinstance(output, tuple) else output
-        h = h.clone()
+        h = (output[0] if isinstance(output, tuple) else output).clone()
         h[:, :n_patch] = edit(h[:, :n_patch])
         return (h, *output[1:]) if isinstance(output, tuple) else h
 
-    handle = module.register_forward_hook(hook)
+    handle = _block(model, layer).register_forward_hook(hook)
     try:
         with torch.no_grad():
             return model(context)
     finally:
         handle.remove()
+
+
+def forecast(model: Model, context) -> np.ndarray:
+    """Median forecast, [B, 64]."""
+    with torch.no_grad():
+        return model(torch.as_tensor(context)).quantile_preds[:, 4].numpy()
+
+
+def patch_tokens(acts: dict[str, torch.Tensor], layer: str, n_patch: int, last: bool = False) -> np.ndarray:
+    """Patch tokens of one layer as numpy, without [REG]: [B, n_patch, D]. last=True takes the last n_patch."""
+    a = acts[layer]
+    n = a.shape[1] - (layer != "layer 0")              # number of patch tokens in this capture
+    return a[:, n - n_patch:n].cpu().numpy() if last else a[:, :n_patch].cpu().numpy()

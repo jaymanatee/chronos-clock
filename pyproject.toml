@@ -1,7 +1,7 @@
 [project]
 name = "torus-clock"
 version = "0.1.0"
-description = "Add your description here"
+description = "The internal clock of a forecasting foundation model: probing, topology and steering of Chronos-Bolt"
 readme = "README.md"
 authors = [
     { name = "jaymanatee", email = "jacobo2101@gmail.com" }
