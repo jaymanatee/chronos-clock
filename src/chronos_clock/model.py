@@ -22,7 +22,7 @@ def load_model(name: str = "chronos-bolt-small") -> Model:
 
 
 def untrained_like(model: Model, seed: int = 0) -> Model:
-    """Same architecture, fresh random weights: the 'what does the architecture give for free' baseline."""
+    """Untrained Chronos model with the same architecture"""
     torch.manual_seed(seed)
     return Model(model.config).eval()
 
@@ -32,7 +32,7 @@ def _block(model: Model, layer: str) -> torch.nn.Module:
 
 
 def capture(model: Model, context) -> tuple[dict[str, torch.Tensor], ChronosBoltOutput]:
-    """One forward pass. Returns the residual stream at every layer (see module docstring) and the output."""
+    """One forward pass. Returns the residual stream at every layer and the output."""
     captured: dict[str, torch.Tensor] = {}
 
     def save(name):

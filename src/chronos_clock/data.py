@@ -64,8 +64,8 @@ def french_holidays(load: pd.Series) -> pd.DataFrame:
     return pd.DataFrame({"name": hol, "weekday": [DAYS[d.weekday()] for d in hol.index]})
 
 
-def normalise(x: np.ndarray, T: int = 512) -> tuple[np.ndarray, np.ndarray]:
-    """Per-window standardisation by the context's mean and std, as the model does. Returns (z, std)."""
-    mu = np.nanmean(x[..., :T], -1, keepdims=True)
-    sd = np.nanstd(x[..., :T], -1, keepdims=True)
-    return (x - mu) / sd, sd
+def normalize(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Standardization by the context's mean and std, as the chronos does. Returns (z, std)."""
+    mu = np.nanmean(x, -1, keepdims=True)
+    sd = np.nanstd(x, -1, keepdims=True)
+    return (x - mu) / sd

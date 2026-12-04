@@ -1,6 +1,8 @@
-# torus-clock
+# chronos-clock
 
 **The internal clock of a forecasting foundation model.**
+
+📄 **[Read the report (PDF, 8 pages)](report/chronos_clock_report.pdf)**
 
 [Chronos-Bolt](https://huggingface.co/amazon/chronos-bolt-small) forecasts time series it has never seen, from numbers alone: no timestamps, no calendar. To forecast electricity demand it still has to know, in some sense, that it is Tuesday at 6 pm. This project finds where it keeps that knowledge, what shape it has, shows the forecast depends on it, and uses it to fix holiday forecasts.
 
@@ -38,7 +40,7 @@ Takens' theorem guarantees the information is *in* the input history; the findin
 
 Each notebook ends with its takeaways and writes its tables and figures to `results/` with its number as prefix.
 
-## Package (`src/torus_clock`)
+## Package (`src/chronos_clock`)
 
 | module | |
 |---|---|
@@ -56,4 +58,4 @@ uv sync
 uv run python -c "from huggingface_hub import snapshot_download; snapshot_download('amazon/chronos-bolt-small', local_dir='models/chronos-bolt-small')"
 ```
 
-Real data: download the national annual files (2023, 2024, 2025 *définitif*, and the current-year *en cours consolidé*) from [RTE éCO2mix](https://www.rte-france.com/en/data-publications/eco2mix/download-indicators) into `data/raw/rte/`. Then run the notebooks in order. Everything runs on CPU in a few minutes per notebook.
+Real data (if not already included): download the national annual files (2023, 2024, 2025 *définitif*, and the current-year *en cours consolidé*) from [RTE éCO2mix](https://www.rte-france.com/en/data-publications/eco2mix/download-indicators) into `data/raw/rte/`. Then run the notebooks in order. Everything runs on CPU in a few minutes per notebook.

@@ -21,7 +21,7 @@ def to_angle(pred: np.ndarray) -> np.ndarray:
 
 
 def fit_probe(X: np.ndarray, phase: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
-    """Fit on vectors X [..., dim] with phases [...]. Returns predict: [..., dim] -> [..., 2] (cos, sin)."""
+    """Fit X to the phases. It returns the trained models predict function with preprocessing"""
     X, y = X.reshape(-1, X.shape[-1]), phase.reshape(-1)
     scaler = StandardScaler().fit(X)
     reg = RidgeCV(alphas=np.logspace(-1, 5, 13)).fit(scaler.transform(X), np.c_[np.cos(y), np.sin(y)])
@@ -29,13 +29,13 @@ def fit_probe(X: np.ndarray, phase: np.ndarray) -> Callable[[np.ndarray], np.nda
 
 
 def probe_score(predict, X: np.ndarray, phase: np.ndarray, period: float) -> tuple[float, float]:
-    """Held-out score: mean cos(error), and median |error| in hours (period = 24 or 168)."""
+    """mean cos(error), and median |error| in hours."""
     err = wrap(to_angle(predict(X)) - phase)
     return float(np.mean(np.cos(err))), float(np.median(np.abs(err)) * period / (2 * np.pi))
 
 
 def probe_table(reps: dict, labels: dict, periods: dict) -> "pd.DataFrame":
-    """Score a fresh probe per (representation, phase).
+    """Score a probe on (representation, phase).
 
     reps: name -> (X_train, X_test); labels: phase name -> (y_train, y_test); periods: phase name -> hours.
     Returns one row per representation, columns '<phase>' and '<phase> err h'.

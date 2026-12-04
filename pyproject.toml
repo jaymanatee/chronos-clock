@@ -1,5 +1,5 @@
 [project]
-name = "torus-clock"
+name = "chronos-clock"
 version = "0.1.0"
 description = "The internal clock of a forecasting foundation model: probing, topology and steering of Chronos-Bolt"
 readme = "README.md"

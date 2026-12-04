@@ -7,10 +7,6 @@ P_DAY, P_WEEK = 24, 168
 def make_series(n: int, length: int, noise: float = 0.5, seed: int = 0) -> dict[str, np.ndarray]:
     """x(t) = level + amp * [cos(theta_t) + w cos(omega_t) + trend * t] + amp * noise * eps_t
 
-    theta_t = 2 pi t / 24 + phi0 and omega_t = 2 pi t / 168 + psi0, with independent random
-    phi0, psi0 per series, so daily and weekly phase are independent of each other and of
-    the position in the window.
-
     Returns x [n, length], daily_phase and weekly_phase [n, length] in [0, 2 pi),
     amp [n] (overall scale) and weekly_amp [n] (weekly strength relative to daily).
     """
